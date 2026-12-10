@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-STABLE_RAPIDS_VERSION="26.6.*"
+STABLE_RAPIDS_VERSION="26.10.*"
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/bootstrap/pip.sh"
@@ -75,10 +75,15 @@ fi
 
 rapids-logger "Using cuda-toolkit for CUDA ${CUDA_VERSION}"
 PIP_INSTALL_PYPI=(
+    "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-polars-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cuml-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "dask-cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "pylibraft-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "raft-dask-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "rapidsmpf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
@@ -89,31 +94,14 @@ PIP_INSTALL_PYPI=(
 INSTALL_DIR=$(mktemp -d)
 createPyEnv "$PYTHON_VERSION" "$INSTALL_DIR"
 
-rapids-logger "Downloading NVIDIA PyPI only wheels for Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
-
-WHEELS_DIR=$(mktemp -d)
-python -m pip download \
-  --isolated \
-  --index-url https://pypi.nvidia.com \
-  --prefer-binary \
-  --no-deps \
-  -d "${WHEELS_DIR}" \
-  "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "libcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "libcuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-
 rapids-logger "Testing stable version install with Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
 
+# '--index-url' + '--isolated' to test that all projects are available without any other indices
 python -m pip install \
   --isolated \
   --index-url https://pypi.org/simple \
   --prefer-binary \
-  "${PIP_INSTALL_PYPI[@]}" \
-  "${WHEELS_DIR}"/*.whl
+  "${PIP_INSTALL_PYPI[@]}"
 
 # shellcheck disable=SC2034
 declare -a RAPIDS_IMPORTS=(
