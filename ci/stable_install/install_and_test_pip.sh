@@ -96,11 +96,15 @@ createPyEnv "$PYTHON_VERSION" "$INSTALL_DIR"
 
 rapids-logger "Testing stable version install with Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
 
-# '--index-url' + '--isolated' to test that all projects are available without any other indices
+# Notes:
+#
+#  - '--index-url' + '--isolated' to test that all projects are available without any other indices
+#  - '--only-binary :all:' to ensure we are getting real wheels, not placeholder "wheel stubs" (which are sdists)
+#
 python -m pip install \
   --isolated \
   --index-url https://pypi.org/simple \
-  --prefer-binary \
+  --only-binary ':all:' \
   "${PIP_INSTALL_PYPI[@]}"
 
 # shellcheck disable=SC2034
