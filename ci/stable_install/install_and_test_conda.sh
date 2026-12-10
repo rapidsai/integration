@@ -12,7 +12,7 @@ set -euo pipefail
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/test_imports.sh"
 
-STABLE_RAPIDS_VERSION="26.6.*"
+STABLE_RAPIDS_VERSION="26.10.*"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
