@@ -18,16 +18,34 @@ import json
 import re
 import subprocess
 import sys
-import urllib.request
 
 # final releases only: no `a`/`rc`/`.dev` suffixes
 FINAL_RELEASE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 
 
 def pip_versions(package):
-    url = f"https://pypi.org/pypi/{package}/json"
-    with urllib.request.urlopen(url, timeout=60) as resp:
-        return list(json.load(resp)["releases"])
+    # Use pip instead of urllib: pip ships its own CA bundle, whereas urllib
+    # relies on system certificates that are missing in some CI containers (rockylinux).
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "index",
+            "versions",
+            package,
+            "--isolated",
+            "--index-url",
+            "https://pypi.org/simple",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    for line in out.splitlines():
+        if line.startswith("Available versions:"):
+            return [v.strip() for v in line.split(":", 1)[1].split(",")]
+    raise SystemExit(f"could not parse pip output for {package}:\n{out}")
 
 
 def conda_versions():
