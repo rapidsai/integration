@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-STABLE_RAPIDS_VERSION="26.10.*"
+STABLE_RAPIDS_VERSION=""
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/bootstrap/pip.sh"
@@ -64,6 +64,12 @@ function createPyEnv {
 }
 
 CUDA_SUFFIX="cu${CUDA_VERSION%%.*}"
+
+# Default to the most recent stable release published on PyPI
+if [[ -z "${STABLE_RAPIDS_VERSION}" ]]; then
+    STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" pip "cudf-${CUDA_SUFFIX}")"
+fi
+rapids-logger "Testing RAPIDS version ${STABLE_RAPIDS_VERSION}"
 
 # TODO: CTK support for cublas on arm is weird around 12.2 -- we can remove this
 # workaround when support for 12.2 is dropped
