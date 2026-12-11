@@ -113,3 +113,69 @@ jobs:
       id-token: write
       packages: read
       pull-requests: read
+
+  stable-release-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Determine latest stable RAPIDS release
+        id: latest
+        run: echo "tag=$(python3 ci/stable_install/latest_stable_version.py --tag pip cudf-cu13)" >> "${GITHUB_OUTPUT}"
+  stable-install-pip-test-matrix:
+    uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
+    with:
+      build_type: nightly
+      matrix_name: wheels-test
+    permissions:
+      contents: read
+  test-stable-install-pip:
+    needs: [stable-release-tag, stable-install-pip-test-matrix]
+    uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.stable-install-pip-test-matrix.outputs.matrix) }}
+    with:
+      build_type: pull-request
+      arch: "${{matrix.ARCH}}"
+      node_type: "gpu-${{ matrix.GPU }}-latest-1"
+      container_image: "rapidsai/citestwheel:${{ needs.stable-release-tag.outputs.tag }}-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}-${{ matrix.ARCH }}"
+      script: |
+        ./ci/stable_install/install_and_test_pip.sh --cuda ${{ matrix.CUDA_VER }} --python ${{ matrix.PY_VER }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+  stable-install-conda-test-matrix:
+    uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
+    with:
+      build_type: nightly
+      matrix_name: conda-python-tests
+    permissions:
+      contents: read
+  test-stable-install-conda:
+    needs: [stable-release-tag, stable-install-conda-test-matrix]
+    uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.stable-install-conda-test-matrix.outputs.matrix) }}
+    with:
+      build_type: pull-request
+      node_type: "gpu-${{ matrix.GPU }}-latest-1"
+      arch: "${{ matrix.ARCH }}"
+      container_image: "rapidsai/ci-conda:${{ needs.stable-release-tag.outputs.tag }}-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}"
+      script: |
+        ./ci/stable_install/install_and_test_conda.sh --cuda ${{ matrix.CUDA_VER }} --python ${{ matrix.PY_VER }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
