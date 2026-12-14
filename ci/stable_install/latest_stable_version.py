@@ -63,7 +63,7 @@ def conda_versions():
         capture_output=True,
         text=True,
     ).stdout
-    return [pkg["version"] for pkg in json.loads(out)["rapids"]]
+    return {pkg["version"] for pkg in json.loads(out)["rapids"]}
 
 
 def latest(versions, tag=False):

@@ -67,7 +67,7 @@ CUDA_SUFFIX="cu${CUDA_VERSION%%.*}"
 
 # Default to the most recent stable release published on PyPI
 if [[ -z "${STABLE_RAPIDS_VERSION}" ]]; then
-    STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" pip "cudf-${CUDA_SUFFIX}")"
+    STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" pip "cudf-${CUDA_SUFFIX}").*"
 fi
 rapids-logger "Testing RAPIDS version ${STABLE_RAPIDS_VERSION}"
 
