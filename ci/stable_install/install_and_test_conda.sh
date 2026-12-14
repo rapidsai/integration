@@ -12,7 +12,7 @@ set -euo pipefail
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/test_imports.sh"
 
-STABLE_RAPIDS_VERSION="26.10.*"
+STABLE_RAPIDS_VERSION=""
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -51,6 +51,12 @@ fi
 CUDA_VERSION="${CUDA_VERSION%.*}"
 
 . /opt/conda/etc/profile.d/conda.sh
+
+# Default to the most recent stable release on the rapidsai channel
+if [[ -z "${STABLE_RAPIDS_VERSION}" ]]; then
+  STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" conda)"
+fi
+rapids-logger "Testing RAPIDS version ${STABLE_RAPIDS_VERSION}"
 
 envName="rapids_${PYTHON_VERSION}_${CUDA_VERSION}"
 
