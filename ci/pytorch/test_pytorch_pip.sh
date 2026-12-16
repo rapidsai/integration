@@ -88,6 +88,9 @@ rapids-pip-retry download \
 
 # the PyTorch index is still needed because nightly torch pins a 'triton' build that is only published there
 rapids-logger "Installing RAPIDS ${RAPIDS_VERSION} nightlies with $(basename "${INSTALL_DIR}"/torch-*.whl)"
+
+# TODO: remove this manual rmm floor whenever CI can pass without it
+# (works around a bug where https://pypi.anaconda.org/rapidsai-wheels-nightly/simple/rmm-cu12/ showed packages that don't exist)
 rapids-pip-retry install \
   --isolated \
   --index-url https://pypi.org/simple \
@@ -95,7 +98,8 @@ rapids-pip-retry install \
   --extra-index-url "${TORCH_INDEX_URL}" \
   --constraint "${SCRIPT_DIR}/constraints.txt" \
   "${RAPIDS_PACKAGES[@]}" \
-  "${INSTALL_DIR}"/torch-*.whl
+  "${INSTALL_DIR}"/torch-*.whl \
+  "rmm-${CUDA_SUFFIX}>=27.2.0a17"
 
 python -m pip list
 
