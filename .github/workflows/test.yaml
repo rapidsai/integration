@@ -76,7 +76,7 @@ jobs:
       packages: read
       pull-requests: read
   stable-release-tag:
-    if: github.base_ref == 'main'
+    if: inputs.branch == 'main'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.latest.outputs.tag }}
@@ -90,7 +90,7 @@ jobs:
         id: latest
         run: echo "tag=$(python3 ci/stable_install/latest_stable_version.py --tag pip cudf-cu13)" >> "${GITHUB_OUTPUT}"
   stable-install-pip-test-matrix:
-    if: github.base_ref == 'main'
+    if: inputs.branch == 'main'
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly
@@ -117,7 +117,7 @@ jobs:
       packages: read
       pull-requests: read
   stable-install-conda-test-matrix:
-    if: github.base_ref == 'main'
+    if: inputs.branch == 'main'
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly
