@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright (c) 2026, NVIDIA CORPORATION.
+# Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 
 # By default, this script attempts to install the latest stable RAPIDS version
 # in a clean Python venv for all supported versions of Python and CUDA
@@ -13,12 +13,11 @@
 
 set -euo pipefail
 
-STABLE_RAPIDS_VERSION="26.4.*"
+STABLE_RAPIDS_VERSION=""
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/bootstrap/uv.sh"
 source "${SCRIPT_DIR}/test_imports.sh"
-source "${SCRIPT_DIR}/install_rapids_doctor.sh"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -60,10 +59,16 @@ function createPyEnv {
 
     rapids-logger "Creating uv virtualenv for Python $PY_VER"
     uv init --python="$PY_VER" --name="stable_rapids_py${PY_VER}_cu${CUDA_VERSION}" "$INSTALL_DIR"
-    pushd $INSTALL_DIR
+    pushd "$INSTALL_DIR"
 }
 
 CUDA_SUFFIX="cu${CUDA_VERSION%%.*}"
+
+# Default to the most recent stable release published on PyPI
+if [[ -z "${STABLE_RAPIDS_VERSION}" ]]; then
+    STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" pip "cudf-${CUDA_SUFFIX}")"
+fi
+rapids-logger "Testing RAPIDS version ${STABLE_RAPIDS_VERSION}"
 
 # TODO: CTK support for cublas on arm is weird around 12.2 -- we can remove this
 # workaround when support for 12.2 is dropped
@@ -75,25 +80,22 @@ fi
 
 rapids-logger "Using cuda-toolkit for CUDA ${CUDA_VERSION}"
 UV_INSTALL_PYPI=(
+    "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-polars-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cuml-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "dask-cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "libcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "libcuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "pylibraft-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "raft-dask-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "rapidsmpf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "rapids-cli"
     "${CUDA_TOOLKIT_SPEC}"
-)
-
-UV_INSTALL_NVIDIA_PYPI=(
-  "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "cuxfilter-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "libcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "libcuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-  "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
 )
 
 INSTALL_DIR=$(mktemp -d)
@@ -101,9 +103,6 @@ createPyEnv "$PYTHON_VERSION" "$INSTALL_DIR"
 
 rapids-logger "Adding upstream PyPI wheels to uv lock file for Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
 uv add "${UV_INSTALL_PYPI[@]}"
-
-rapids-logger "Adding NVIDIA PyPI only wheels to uv lock file for Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
-uv add "${UV_INSTALL_NVIDIA_PYPI[@]}" --index https://pypi.nvidia.com
 
 source "${INSTALL_DIR}/.venv/bin/activate"
 
@@ -115,7 +114,6 @@ declare -a RAPIDS_IMPORTS=(
   cugraph
   cuml
   cuvs
-  cuxfilter
   dask_cudf
   nx_cugraph
   pylibraft
@@ -124,9 +122,6 @@ declare -a RAPIDS_IMPORTS=(
   rmm
 )
 testImports RAPIDS_IMPORTS
-
-# Run RAPIDS health checks
-uv add git+https://github.com/rapidsai/rapids-cli
 
 rapids-logger "Running RAPIDS doctor smoke tests"
 rapids doctor --verbose
