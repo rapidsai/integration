@@ -9,15 +9,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   pr-builder:
     needs:
       - build
+      - build-details
       - checks
       - check-nightly-ci
       - test-conda-nightly-env
-    secrets: inherit
     uses: rapidsai/shared-workflows/.github/workflows/pr-builder.yaml@main
+    permissions:
+      contents: read
+  build-details:
+    uses: rapidsai/shared-workflows/.github/workflows/compute-build-details.yaml@main
   check-nightly-ci:
     runs-on: ubuntu-latest
     permissions:
@@ -28,7 +34,7 @@ jobs:
     steps:
       - name: Get PR Info
         id: get-pr-info
-        uses: nv-gha-runners/get-pr-info@main
+        uses: nv-gha-runners/get-pr-info@090577647b8ddc4e06e809e264f7881650ecdccf # main
       - name: Check if nightly CI is passing
         uses: rapidsai/shared-actions/check_nightly_success/dispatch@main
         with:
@@ -39,22 +45,31 @@ jobs:
           target-branch: ${{ fromJSON(steps.get-pr-info.outputs.pr-info).base.ref }}
   checks:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 1
-      - uses: pre-commit/action@v3.0.1
+          persist-credentials: false
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
   build:
-    needs: checks
-    secrets: inherit
+    needs: [build-details, checks]
     uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@main
     with:
       build_type: pull-request
+      build-datetime: ${{ needs.build-details.outputs.build-datetime }}
       script: ci/build_python.sh
       pure-conda: cuda_major
+      matrix_type: pull-request
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
   test-conda-nightly-env:
-    needs: checks
-    secrets: inherit
+    needs: [build]
     # We use a build workflow so that we get CPU jobs and high matrix coverage
     uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@main
     with:
@@ -62,9 +77,47 @@ jobs:
       script: "ci/test_conda_nightly_env.sh"
       # just using the workflow to get the matrix, this isn't actually building anything we want to upload
       upload-artifacts: false
+      matrix_type: pull-request
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+  test-pytorch-pip:
+    uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - CUDA_VER: "12.9.2"
+            TORCH_INDEX: "cu126"
+          - CUDA_VER: "12.9.2"
+            TORCH_INDEX: "cu129"
+            TORCH_CONSTRAINT: "==2.9.1"
+          - CUDA_VER: "12.9.2"
+            TORCH_INDEX: "cu129"
+            TORCH_CONSTRAINT: "==2.10.0"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "cu130"
+            TORCH_CONSTRAINT: "==2.13.0"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "cu130"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "nightly/cu130"
+    with:
+      build_type: pull-request
+      node_type: "gpu-rtxpro6000-latest-1"
+      container_image: "rapidsai/citestwheel:27.02-cuda${{ matrix.CUDA_VER }}-ubuntu24.04-py3.13"
+      script: "ci/pytorch/test_pytorch_pip.sh --torch-index ${{ matrix.TORCH_INDEX }} ${{ matrix.TORCH_CONSTRAINT && format('--torch-constraint {0}', matrix.TORCH_CONSTRAINT) || '' }}"
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
 
   stable-install-uv-test-matrix:
-    secrets: inherit
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly

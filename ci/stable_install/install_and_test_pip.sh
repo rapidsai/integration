@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright (c) 2026, NVIDIA CORPORATION.
+# Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 
 # By default, this script attempts to install the latest stable RAPIDS version
 # in a clean Python venv for all supported versions of Python and CUDA
@@ -13,12 +13,11 @@
 
 set -euo pipefail
 
-STABLE_RAPIDS_VERSION="26.4.*"
+STABLE_RAPIDS_VERSION=""
 
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 source "${SCRIPT_DIR}/bootstrap/pip.sh"
 source "${SCRIPT_DIR}/test_imports.sh"
-source "${SCRIPT_DIR}/install_rapids_doctor.sh"
 
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -66,6 +65,12 @@ function createPyEnv {
 
 CUDA_SUFFIX="cu${CUDA_VERSION%%.*}"
 
+# Default to the most recent stable release published on PyPI
+if [[ -z "${STABLE_RAPIDS_VERSION}" ]]; then
+    STABLE_RAPIDS_VERSION="$(python3 "${SCRIPT_DIR}/latest_stable_version.py" pip "cudf-${CUDA_SUFFIX}")"
+fi
+rapids-logger "Testing RAPIDS version ${STABLE_RAPIDS_VERSION}"
+
 # TODO: CTK support for cublas on arm is weird around 12.2 -- we can remove this
 # workaround when support for 12.2 is dropped
 if [[ "${CUDA_VERSION}" == 12.2* ]] && [[ "$(uname -m)" == "aarch64" ]]; then
@@ -76,45 +81,37 @@ fi
 
 rapids-logger "Using cuda-toolkit for CUDA ${CUDA_VERSION}"
 PIP_INSTALL_PYPI=(
+    "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cudf-polars-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "cuml-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "dask-cudf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "pylibraft-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "raft-dask-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
     "rapidsmpf-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
+    "rapids-cli"
     "${CUDA_TOOLKIT_SPEC}"
 )
 
 INSTALL_DIR=$(mktemp -d)
 createPyEnv "$PYTHON_VERSION" "$INSTALL_DIR"
 
-rapids-logger "Downloading NVIDIA PyPI only wheels for Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
-
-WHEELS_DIR=$(mktemp -d)
-python -m pip download \
-  --isolated \
-  --index-url https://pypi.nvidia.com \
-  --prefer-binary \
-  --no-deps \
-  -d "${WHEELS_DIR}" \
-  "cucim-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "cuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "cuxfilter-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "libcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "libcuvs-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "nx-cugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}" \
-  "pylibcugraph-${CUDA_SUFFIX}==${STABLE_RAPIDS_VERSION}"
-
 rapids-logger "Testing stable version install with Python $PYTHON_VERSION and CUDA $CUDA_VERSION"
 
+# Notes:
+#
+#  - '--index-url' + '--isolated' to test that all projects are available without any other indices
+#  - '--only-binary :all:' to ensure we are getting real wheels, not placeholder "wheel stubs" (which are sdists)
+#
 python -m pip install \
   --isolated \
   --index-url https://pypi.org/simple \
-  --prefer-binary \
-  "${PIP_INSTALL_PYPI[@]}" \
-  "${WHEELS_DIR}"/*.whl
+  --only-binary ':all:' \
+  "${PIP_INSTALL_PYPI[@]}"
 
 # shellcheck disable=SC2034
 declare -a RAPIDS_IMPORTS=(
@@ -124,7 +121,6 @@ declare -a RAPIDS_IMPORTS=(
   cugraph
   cuml
   cuvs
-  cuxfilter
   dask_cudf
   nx_cugraph
   pylibraft
@@ -133,9 +129,6 @@ declare -a RAPIDS_IMPORTS=(
   rmm
 )
 testImports RAPIDS_IMPORTS
-
-# Run RAPIDS health checks
-installRapidsDoctor
 
 rapids-logger "Running RAPIDS doctor smoke tests"
 rapids doctor --verbose

@@ -6,8 +6,9 @@ context:
   minor_version: ${{ (version | split("."))[:2] | join(".") }}
   cuda_version: ${{ (env.get("RAPIDS_CUDA_VERSION") | split("."))[:2] | join(".") }}
   cuda_major: '${{ (env.get("RAPIDS_CUDA_VERSION") | split("."))[0] }}'
-  date_string: '${{ env.get("RAPIDS_DATE_STRING") }}'
+  datetime_string: '${{ env.get("RAPIDS_DATETIME_STRING") }}'
   head_rev: ${{ git.head_rev(".")[:8] }}
+  ucxx_version: "0.54"
 
 package:
   name: rapids
@@ -18,36 +19,29 @@ source:
 
 build:
   noarch: python
-  string: cuda${{ cuda_major }}_${{ date_string }}_${{ head_rev }}
+  string: cuda${{ cuda_major }}_${{ datetime_string }}_${{ head_rev }}
 
 requirements:
   host:
     - cuda-version =${{ cuda_version }}
-    - pip
-    - python >=3.11
+    - python >=3.12
   run:
     - ${{ pin_compatible("cuda-version", upper_bound="x", lower_bound="x") }}
-    - cupy ${{ cupy_version }}
-    - nccl ${{ nccl_version }}
-    - numpy ${{ numpy_version }}
-    - nvtx ${{ nvtx_version }}
     - python
     - cudf ${{ minor_version }}.*
     - cudf-polars ${{ minor_version }}.*
     - cuvs ${{ minor_version }}.*
     - cugraph ${{ minor_version }}.*
-    - nx-cugraph ${{ minor_version }}.*
     - nvforest ${{ minor_version }}.*
     - cuml ${{ minor_version }}.*
     - cucim ${{ minor_version }}.*
     - custreamz ${{ minor_version }}.*
-    - cuxfilter ${{ minor_version }}.*
     - dask-cuda ${{ minor_version }}.*
-    - rapids-xgboost ${{ minor_version }}.*
     - rmm ${{ minor_version }}.*
+    - ucxx ${{ ucxx_version }}.*
     - pylibcugraph ${{ minor_version }}.*
     - libcugraph_etl ${{ minor_version }}.*
-    - conda-forge::ucx ${{ ucx_version }}
+    - xgboost >=3.4.0,<3.5.0
   ignore_run_exports:
     by_name:
       - python_abi

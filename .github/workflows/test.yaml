@@ -17,25 +17,88 @@ on:
         description: "sha: full git commit SHA to check out"
         required: true
         type: string
+      build_type:
+        description: "build_type: one of [branch, nightly, pull-request]"
+        type: string
+        default: nightly
+
+permissions: {}
 
 jobs:
   test-conda-nightly-env:
-    secrets: inherit
     # We use a build workflow so that we get CPU jobs and high matrix coverage
     uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@main
     with:
-      build_type: pull-request
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
       script: "ci/test_conda_nightly_env.sh"
       # just using the workflow to get the matrix, this isn't actually building anything we want to upload
       upload-artifacts: false
+      matrix_type: nightly
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+  test-pytorch-pip:
+    uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - CUDA_VER: "12.9.2"
+            TORCH_INDEX: "cu126"
+          - CUDA_VER: "12.9.2"
+            TORCH_INDEX: "cu129"
+            TORCH_CONSTRAINT: "==2.9.1"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "cu130"
+            TORCH_CONSTRAINT: "==2.13.0"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "cu130"
+          - CUDA_VER: "13.0.3"
+            TORCH_INDEX: "nightly/cu130"
+    with:
+      build_type: ${{ inputs.build_type }}
+      branch: ${{ inputs.branch }}
+      date: ${{ inputs.date }}
+      sha: ${{ inputs.sha }}
+      node_type: "gpu-rtxpro6000-latest-1"
+      container_image: "rapidsai/citestwheel:27.02-cuda${{ matrix.CUDA_VER }}-ubuntu24.04-py3.13"
+      script: "ci/pytorch/test_pytorch_pip.sh --torch-index ${{ matrix.TORCH_INDEX }} ${{ matrix.TORCH_CONSTRAINT && format('--torch-constraint {0}', matrix.TORCH_CONSTRAINT) || '' }}"
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
+  stable-release-tag:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Determine latest stable RAPIDS release
+        id: latest
+        run: echo "tag=$(python3 ci/stable_install/latest_stable_version.py --tag pip cudf-cu13)" >> "${GITHUB_OUTPUT}"
   stable-install-pip-test-matrix:
-    secrets: inherit
+    if: github.base_ref == 'main'
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly
       matrix_name: wheels-test
+    permissions:
+      contents: read
   test-stable-install-pip:
-    needs: stable-install-pip-test-matrix
+    needs: [stable-release-tag, stable-install-pip-test-matrix]
     uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
     strategy:
       fail-fast: false
@@ -44,17 +107,25 @@ jobs:
       build_type: pull-request
       arch: "${{matrix.ARCH}}"
       node_type: "gpu-${{ matrix.GPU }}-latest-1"
-      container_image: "rapidsai/citestwheel:26.04-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}-${{ matrix.ARCH }}"
+      container_image: "rapidsai/citestwheel:${{ needs.stable-release-tag.outputs.tag }}-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}-${{ matrix.ARCH }}"
       script: |
         ./ci/stable_install/install_and_test_pip.sh --cuda ${{ matrix.CUDA_VER }} --python ${{ matrix.PY_VER }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
   stable-install-conda-test-matrix:
-    secrets: inherit
+    if: github.base_ref == 'main'
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly
       matrix_name: conda-python-tests
+    permissions:
+      contents: read
   test-stable-install-conda:
-    needs: stable-install-conda-test-matrix
+    needs: [stable-release-tag, stable-install-conda-test-matrix]
     uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
     strategy:
       fail-fast: false
@@ -63,11 +134,16 @@ jobs:
       build_type: pull-request
       node_type: "gpu-${{ matrix.GPU }}-latest-1"
       arch: "${{ matrix.ARCH }}"
-      container_image: "rapidsai/ci-conda:26.04-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}"
+      container_image: "rapidsai/ci-conda:${{ needs.stable-release-tag.outputs.tag }}-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}"
       script: |
         ./ci/stable_install/install_and_test_conda.sh --cuda ${{ matrix.CUDA_VER }} --python ${{ matrix.PY_VER }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
   stable-install-uv-test-matrix:
-    secrets: inherit
     uses: rapidsai/shared-workflows/.github/workflows/compute-matrix.yaml@main
     with:
       build_type: nightly

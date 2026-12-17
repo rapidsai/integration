@@ -1,21 +1,17 @@
-# Copyright (c) 2024-2025, NVIDIA CORPORATION.
+# Copyright (c) 2024-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 import json
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 OLD_PACKAGE_THRESHOLD_DAYS = 3
 
 EXCLUDED_PACKAGES = {
     # These packages are not built every night:
     "rapids",
-    "rapids-xgboost",
     # These packages do not have date strings:
     "rapids-dask-dependency",
     "rapids-logger",  # Also not built every night
-    "libxgboost",
-    "py-xgboost",
-    "xgboost",
 }
 
 # ANSI color codes used to highlight lines
@@ -33,16 +29,18 @@ def get_package_date(package):
     if package["name"] in EXCLUDED_PACKAGES:
         return None
 
-    # Matches 6 digits starting with "2", which should be YYMMDD
-    date_re = r"(?:^|_)(2\d{5})_"
+    # Matches 12 digits starting with "2", which should be YYMMDDhhmmss
+    date_re = r"(?:^|_)(2\d{11})_"
 
     # Use regex to find the date string in the input
     match = re.search(date_re, package["build_string"])
 
     if match:
-        # Convert the date string to a datetime object
-        date_string = match.group(1)
-        date_object = datetime.strptime(date_string, "%y%m%d")
+        # Convert the date-time string to a datetime object
+        datetime_string = match.group(1)
+        date_object = datetime.strptime(datetime_string, "%y%m%d%H%M%S").replace(
+            tzinfo=timezone.utc
+        )
         return date_object
 
     print(
@@ -86,7 +84,9 @@ def check_env(json_path):
     }
 
     # If there are old packages, show an error
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = datetime.now(tz=timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     old_threshold = today - timedelta(days=OLD_PACKAGE_THRESHOLD_DAYS)
     old_packages = {
         package: date
