@@ -149,6 +149,12 @@ jobs:
     with:
       build_type: nightly
       matrix_name: wheels-test
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
   test-stable-install-uv:
     needs: [stable-release-tag, stable-install-uv-test-matrix]
     uses: rapidsai/shared-workflows/.github/workflows/custom-job.yaml@main
@@ -162,3 +168,9 @@ jobs:
       container_image: "rapidsai/citestwheel:${{ needs.stable-release-tag.outputs.tag }}-cuda${{ matrix.CUDA_VER }}-${{ matrix.LINUX_VER }}-py${{ matrix.PY_VER }}-${{ matrix.ARCH }}"
       script: |
         ./ci/stable_install/install_and_test_uv.sh --cuda ${{ matrix.CUDA_VER }} --python ${{ matrix.PY_VER }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
