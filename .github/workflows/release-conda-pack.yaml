@@ -1,0 +1,32 @@
+name: release-conda-pack
+
+# Packs the released packages into the tarballs under s3://rapidsai-data/conda-pack/rapidsai/. The release tag is pushed
+# after the packages are public on the rapidsai channel, which this job installs from. The nightly tarballs come from
+# build.yaml.
+on:
+  push:
+    tags:
+      - v[0-9][0-9].[0-9][0-9].[0-9][0-9]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  conda-pack:
+    uses: rapidsai/shared-workflows/.github/workflows/conda-python-build.yaml@main
+    with:
+      build_type: branch
+      matrix_filter: map(select(.ARCH == "amd64"))
+      script: ci/conda-pack.sh
+      # just using the workflow to get the matrix, this isn't actually building anything we want to upload
+      upload-artifacts: false
+      matrix_type: nightly
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      packages: read
+      pull-requests: read
